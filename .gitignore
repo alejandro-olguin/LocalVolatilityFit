@@ -1,0 +1,25 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+*.RData
+*.rdata
+.DS_Store
+src/*.o
+src/*.so
+src/*.dll
+inst/doc/
+docs/
+pkgdown/
+.vscode/
+.idea/
+.lintr_cache
+coverage/
+vignettes/*.html
+
+# additional ignores
+.Rproj.user/
+*.log
+*.aux
+*.tar.gz
+LocalVolatilityFit.Rcheck/

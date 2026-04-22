@@ -1,0 +1,37 @@
+useDynLib(LocalVolatilityFit, .registration = TRUE)
+importFrom(Rcpp, evalCpp)
+
+# C++ loss functions
+export(calculate_loss_american)
+export(calculate_loss_european)
+
+# Knot / grid helpers
+export(get_knot_points_xy)
+export(get_knots_xy)
+export(get_knots_z_as_matrix)
+export(rename_knots_matrix)
+export(get_local_volatility)
+export(get_sigma_interpolated)
+export(get_grid_xy)
+
+# R-side loss wrappers (call C++ loss functions with spline-interpolated sigma)
+export(loss_function_american)
+export(loss_function_european)
+
+# Gradients (finite differences, suitable for L-BFGS-B)
+export(gradient_loss_function_american)
+export(gradient_loss_function_european)
+
+# High-level calibration drivers
+export(reconstruct_american_local_volatility)
+export(reconstruct_european_local_volatility)
+
+# SVI-adjacent Dupire path for European markets
+export(fit_parabolic_iv_slices)
+export(eval_parabolic_iv)
+export(reconstruct_european_lv_dupire)
+
+# Alternative LV calibration methods from the literature
+export(reconstruct_european_lv_ssvi)
+export(reconstruct_european_lv_spline)
+export(reconstruct_european_lv_andreasen_huge)
