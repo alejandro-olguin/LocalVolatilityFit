@@ -1,0 +1,62 @@
+url: https://alejandro-olguin.github.io/LocalVolatilityFit
+
+template:
+  bootstrap: 5
+
+home:
+  title: Calibration Framework for Local Volatility Models
+  description: >
+    Recover smooth two-dimensional local-volatility surfaces from observed
+    option quotes, with several interchangeable calibration routes behind a
+    common API.
+
+navbar:
+  structure:
+    left:  [intro, reference, articles, news]
+    right: [search, github]
+
+reference:
+  - title: European calibration
+    desc: Reconstruct European local-volatility surfaces.
+    contents:
+      - reconstruct_european_local_volatility
+      - reconstruct_european_lv_dupire
+      - reconstruct_european_lv_ssvi
+      - reconstruct_european_lv_spline
+      - reconstruct_european_lv_andreasen_huge
+  - title: American calibration
+    contents:
+      - reconstruct_american_local_volatility
+  - title: Smile fitting
+    desc: Implied-volatility slice fits used by the Dupire family.
+    contents:
+      - fit_parabolic_iv_slices
+      - eval_parabolic_iv
+  - title: Loss functions and gradients
+    contents:
+      - loss_function_american
+      - loss_function_european
+      - calculate_loss_american
+      - calculate_loss_european
+      - gradient_loss_function_american
+      - gradient_loss_function_european
+  - title: Grid and knot helpers
+    desc: Build the reconstruction grid and interpolate the surface.
+    contents:
+      - get_knots_xy
+      - get_knot_points_xy
+      - get_grid_xy
+      - get_knots_z_as_matrix
+      - rename_knots_matrix
+      - get_local_volatility
+      - get_sigma_interpolated
+  - title: Data format
+    contents:
+      - "lvfit-data"
+      - LocalVolatilityFit-package
+
+articles:
+  - title: Get started
+    navbar: ~
+    contents:
+      - local-volatility-calibration

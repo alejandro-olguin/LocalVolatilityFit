@@ -23,13 +23,25 @@
 
 # -- Shared helpers ---------------------------------------------------------
 
-.bs_call <- function(s, k, t, r_d, q, sigma) {
-  d1 <- (log(s/k) + (r_d - q + 0.5*sigma^2)*t) / (sigma*sqrt(t))
-  d2 <- d1 - sigma*sqrt(t)
-  s*exp(-q*t)*pnorm(d1) - k*exp(-r_d*t)*pnorm(d2)
-}
+# `.bs_call` is defined once in dupire.R (signature s, k, tau, r_d, r_f, sigma)
+# and shared across both files; all calls here are positional and compatible.
 
 # Dupire inversion on a call price matrix (K × tau) given per-tau rates.
+#' Dupire inversion with NA backfill (internal)
+#'
+#' Variant of the Dupire finite-difference inversion shared by the SSVI,
+#' spline, and Andreasen-Huge routes. In addition to the core inversion it
+#' backfills `NA` cells by flat extrapolation across `tau` per strike, replaces
+#' any residual `NA` with the matrix median, and clamps the result into
+#' `[1e-4, 1.0]`.
+#'
+#' @param call_mat Numeric `length(K)` x `length(tau_vec)` matrix of call prices.
+#' @param K Uniformly spaced strike grid (numeric).
+#' @param tau_vec Maturity grid (numeric).
+#' @param r_d_vec,r_f_vec Per-maturity domestic and foreign rates (numeric,
+#'   length `length(tau_vec)`).
+#' @return Numeric local-volatility matrix, finite and clamped.
+#' @noRd
 .dupire_from_calls <- function(call_mat, K, tau_vec, r_d_vec, r_f_vec) {
   nK <- length(K); nT <- length(tau_vec)
   dCdT <- matrix(NA_real_, nK, nT)
@@ -272,6 +284,12 @@ reconstruct_european_lv_andreasen_huge <- function(data, u_min, u_max, t_min,
                                                    tau_grid_n = 80,
                                                    n_sigma_nodes = 5) {
   spot_val <- median(data$spot)
+  if (is.null(data$price) || all(is.na(data$price))) {
+    stop("reconstruct_european_lv_andreasen_huge() requires a 'price' column ",
+         "of observed option prices; only 'implied_volatility' was supplied. ",
+         "Convert IVs to prices first, or use an implied-vol-based route such ",
+         "as reconstruct_european_lv_dupire()/_ssvi()/_spline().")
+  }
   dfp <- within(data, {
     fwd <- spot * exp((r_d - r_f) * tau)
     m   <- log(k / fwd)

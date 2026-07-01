@@ -16,6 +16,7 @@ pkgdown/
 .lintr_cache
 coverage/
 vignettes/*.html
+README.html
 
 # additional ignores
 .Rproj.user/
@@ -23,3 +24,6 @@ vignettes/*.html
 *.aux
 *.tar.gz
 LocalVolatilityFit.Rcheck/
+
+# Generated CRAN reference manual
+LocalVolatilityFit-manual.pdf

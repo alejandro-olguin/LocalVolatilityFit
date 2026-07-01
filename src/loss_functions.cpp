@@ -3,8 +3,6 @@
 // is one batch solve + a loss reduction + an optional Tikhonov roughness term.
 
 #include <Rcpp.h>
-// [[Rcpp::depends(LocalVolatility)]]
-#include <LocalVolatility.h>
 #include <cmath>
 #include <vector>
 #include <algorithm>
@@ -12,6 +10,42 @@
 using namespace Rcpp;
 
 namespace {
+
+inline Rcpp::NumericVector lv_batch_price_american(
+    const Rcpp::NumericVector& spot,
+    const Rcpp::NumericVector& k,
+    const Rcpp::NumericVector& tau,
+    const Rcpp::NumericVector& r_d,
+    const Rcpp::NumericVector& r_f,
+    const Rcpp::NumericMatrix& sigma,
+    const Rcpp::StringVector& type,
+    double u_min,
+    double u_max,
+    int n_u,
+    int n_t,
+    double lambda,
+    double tolerance) {
+  static Rcpp::Environment lv_ns = Rcpp::Environment::namespace_env("LocalVolatility");
+  static Rcpp::Function fn = lv_ns["batch_price_american_lv"];
+  return fn(spot, k, tau, r_d, r_f, sigma, type, u_min, u_max, n_u, n_t, lambda, tolerance);
+}
+
+inline Rcpp::NumericVector lv_batch_price_european(
+    const Rcpp::NumericVector& spot,
+    const Rcpp::NumericVector& k,
+    const Rcpp::NumericVector& tau,
+    const Rcpp::NumericVector& r_d,
+    const Rcpp::NumericVector& r_f,
+    const Rcpp::NumericMatrix& sigma,
+    const Rcpp::StringVector& type,
+    double u_min,
+    double u_max,
+    int n_u,
+    int n_t) {
+  static Rcpp::Environment lv_ns = Rcpp::Environment::namespace_env("LocalVolatility");
+  static Rcpp::Function fn = lv_ns["batch_price_european_lv"];
+  return fn(spot, k, tau, r_d, r_f, sigma, type, u_min, u_max, n_u, n_t);
+}
 
 // ---- Helpers for the European implied-vol loss -----------------------------
 
@@ -198,10 +232,10 @@ double calculate_loss_american(const Rcpp::NumericVector& price,
   constexpr double SCALE = 1e6;
 
   Rcpp::NumericVector model_prices =
-    LocalVolatility::batch_price_american_lv(spot, k, tau, r_d, q,
-                                             sigma, type,
-                                             u_min, u_max, n_u, n_t,
-                                             lambda, tolerance);
+    lv_batch_price_american(spot, k, tau, r_d, q,
+                            sigma, type,
+                            u_min, u_max, n_u, n_t,
+                            lambda, tolerance);
 
   double loss = 0.0;
   for (R_xlen_t i = 0; i < n; ++i) {
@@ -299,9 +333,9 @@ double calculate_loss_european(const Rcpp::NumericVector& price,
   constexpr double SCALE = 1e6;
 
   Rcpp::NumericVector model_prices =
-    LocalVolatility::batch_price_european_lv(spot, k, tau, r_d, r_f,
-                                             sigma, type,
-                                             u_min, u_max, n_u, n_t);
+    lv_batch_price_european(spot, k, tau, r_d, r_f,
+                            sigma, type,
+                            u_min, u_max, n_u, n_t);
 
   double loss = 0.0;
   for (R_xlen_t i = 0; i < n; ++i) {

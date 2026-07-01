@@ -45,6 +45,11 @@ fit_parabolic_iv_slices <- function(data) {
                    rss = sum(stats::residuals(mod)^2),
                    n_obs = nrow(slice))
   })
+  if (length(rows) == 0L) {
+    return(tibble::tibble(tau = numeric(0), a = numeric(0), b = numeric(0),
+                          c = numeric(0), rss = numeric(0),
+                          n_obs = integer(0)))
+  }
   do.call(rbind, rows)
 }
 
@@ -71,6 +76,21 @@ eval_parabolic_iv <- function(params, m, tau) {
 
 # Black-Scholes call price — used internally to build a dense call-price
 # matrix that Dupire can invert.
+#' Black-Scholes call price (internal)
+#'
+#' Vectorised European call price under Black-Scholes with a cost-of-carry
+#' rate. Shared across the Dupire-based routes to build the dense call-price
+#' matrix that `.dupire_inversion()` differentiates.
+#'
+#' @param s Spot price (numeric, recyclable).
+#' @param k Strike (numeric).
+#' @param tau Time to expiry in years (numeric).
+#' @param r_d Domestic / discount rate (numeric).
+#' @param r_f Foreign rate or dividend yield / cost of carry (numeric).
+#' @param sigma Volatility (numeric); floored internally to avoid a zero
+#'   denominator.
+#' @return Numeric vector of call prices.
+#' @noRd
 .bs_call <- function(s, k, tau, r_d, r_f, sigma) {
   sqrtT <- sqrt(tau)
   sigS  <- pmax(sigma * sqrtT, 1e-12)
@@ -81,6 +101,22 @@ eval_parabolic_iv <- function(params, m, tau) {
 
 # Dupire inversion on a regular (K, tau) grid.
 # Forward-diff in tau, central-diff in K, clamp negatives/NA to nearest valid.
+#' Dupire inversion on a regular (K, tau) grid (internal)
+#'
+#' Recovers local variance from a dense call-price matrix via a finite-difference
+#' discretisation of Dupire's equation: forward difference in `tau`, central
+#' difference in `K` (one-sided at the boundaries). Non-finite or negative local
+#' variances are set to `NA` for the caller to backfill.
+#'
+#' @param call_mat Numeric `length(K_grid)` x `length(tau_grid)` matrix of call
+#'   prices.
+#' @param K_grid Uniformly spaced strike grid (numeric).
+#' @param tau_grid Maturity grid (numeric).
+#' @param r_d_vec,r_f_vec Per-maturity domestic and foreign rates (numeric,
+#'   length `length(tau_grid)`).
+#' @return Numeric local-volatility matrix (`sqrt` of local variance), with `NA`
+#'   where the inversion was invalid.
+#' @noRd
 .dupire_inversion <- function(call_mat, K_grid, tau_grid, r_d_vec, r_f_vec) {
   nK <- length(K_grid); nT <- length(tau_grid)
 

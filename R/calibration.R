@@ -18,7 +18,9 @@
 #' @export
 get_knot_points_xy <- function(n_obs, tau) {
   t_points <- length(tau)
-  u_points <- floor(n_obs / t_points)
+  # At least 2 spatial knots: akima::bicubic needs the knot-matrix row count to
+  # match the length of the u-axis, and a single knot cannot span the domain.
+  u_points <- max(2L, floor(n_obs / t_points))
   list(u_points = u_points,
        t_points = t_points)
 }
@@ -42,6 +44,17 @@ get_knots_xy <- function(n_obs, tau, u_min, u_max) {
 }
 
 #' Reshape a flat knot vector into a u x t matrix
+#'
+#' Reshapes the flat knot vector optimised by the L-BFGS-B drivers back into a
+#' `u_points` x `t_points` matrix, with the spatial (asset) axis varying down
+#' the rows and the time axis across the columns.
+#'
+#' @param knots_z Flat numeric vector of knot-plane sigma values, laid out in
+#'   column-major order (spatial axis fastest).
+#' @param knot_points_xy List with integer fields `u_points` and `t_points`,
+#'   as returned by [get_knot_points_xy()].
+#' @return A numeric matrix with `u_points` rows and `t_points` columns.
+#' @seealso [get_knot_points_xy()], [rename_knots_matrix()]
 #' @export
 get_knots_z_as_matrix <- function(knots_z, knot_points_xy) {
   matrix(knots_z,
@@ -50,6 +63,18 @@ get_knots_z_as_matrix <- function(knots_z, knot_points_xy) {
 }
 
 #' Label the rows and columns of a knot matrix
+#'
+#' Attaches the asset-knot coordinates as row names and the maturity-knot
+#' coordinates as column names, purely to aid inspection and plotting of a
+#' fitted knot surface.
+#'
+#' @param knots_z_matrix Numeric knot matrix (u x t), e.g. from
+#'   [get_knots_z_as_matrix()].
+#' @param knots_xy List with numeric vectors `u` (spatial knots) and `t` (time
+#'   knots), as returned by [get_knots_xy()].
+#' @return The input matrix with `rownames` set to `knots_xy$u` and `colnames`
+#'   set to `knots_xy$t`.
+#' @seealso [get_knots_xy()], [get_knots_z_as_matrix()]
 #' @export
 rename_knots_matrix <- function(knots_z_matrix, knots_xy) {
   colnames(knots_z_matrix) <- knots_xy$t
@@ -108,6 +133,20 @@ get_local_volatility <- function(knots_z, knots_xy, grid_xy) {
 }
 
 #' Interpolate a flat knot vector onto the pricing grid
+#'
+#' Convenience wrapper that reshapes a flat knot vector into a knot matrix and
+#' interpolates it onto the dense pricing grid via [get_local_volatility()].
+#' This is the sigma-building step used inside the calibration loss wrappers.
+#'
+#' @param sigma_knots Flat numeric vector of knot-plane sigma values.
+#' @param knot_points_xy List with integer fields `u_points` and `t_points`,
+#'   as returned by [get_knot_points_xy()].
+#' @param knots_xy List with numeric vectors `u` and `t`, as returned by
+#'   [get_knots_xy()].
+#' @param grid_xy Long-format pricing grid from [get_grid_xy()].
+#' @return A numeric sigma matrix on the pricing grid (rows indexed by asset,
+#'   columns by time), clamped into `[1e-4, 100]`.
+#' @seealso [get_local_volatility()], [get_grid_xy()]
 #' @export
 get_sigma_interpolated <- function(sigma_knots, knot_points_xy, knots_xy, grid_xy) {
   knots_matrix <- get_knots_z_as_matrix(sigma_knots, knot_points_xy)
@@ -239,12 +278,27 @@ loss_function_european <- function(sigma_knots,
 
 # ---- Gradients (central differences) ----------------------------------------
 
-# Relative central-difference step, consistent with the old fitting code.
+#' Relative central-difference step size
+#'
+#' Scales the finite-difference step with the magnitude of the knot value so
+#' the perturbation stays meaningful for both small and large sigmas.
+#'
+#' @param value Numeric knot value being perturbed.
+#' @param h Relative step size.
+#' @return Absolute step `h * (1 + |value|)`.
+#' @noRd
 .shock_step <- function(value, h) h * (1 + abs(value))
 
-# Resolve a safe default mc.cores value. Returns 1 on Windows or when parallel
-# is unavailable so callers get deterministic single-threaded behaviour unless
-# they opt in.
+#' Resolve a safe `mc.cores` value
+#'
+#' Normalises a user-supplied core count to a valid positive integer, forcing
+#' single-threaded behaviour on Windows (no `fork()`) or when the request is
+#' missing / invalid, so callers get deterministic execution unless they
+#' explicitly opt into parallelism.
+#'
+#' @param mc.cores Requested number of worker processes, or `NULL`.
+#' @return A positive integer core count (`1L` when parallelism is unavailable).
+#' @noRd
 .resolve_mc_cores <- function(mc.cores) {
   if (is.null(mc.cores)) return(1L)
   mc.cores <- as.integer(mc.cores)
@@ -253,9 +307,18 @@ loss_function_european <- function(sigma_knots,
   max(1L, mc.cores)
 }
 
-# Apply a scalar function over 1:n, parallelising with mclapply when mc.cores
-# > 1. Each call is independent — the batch pricer's std::thread parallelism
-# lives inside each fork so there is no shared-state contention.
+#' Map a scalar function over `seq_len(n)`, optionally in parallel
+#'
+#' Evaluates `fn(i)` for `i` in `1:n`, using [parallel::mclapply()] when
+#' `mc.cores > 1`. Each index is independent — the batch pricer's `std::thread`
+#' parallelism lives inside each fork, so there is no shared-state contention
+#' and results are identical to the serial path.
+#'
+#' @param n Integer upper bound of the index sequence.
+#' @param fn Function of a single integer index returning a scalar numeric.
+#' @param mc.cores Number of worker processes (>= 1).
+#' @return Numeric vector of length `n`.
+#' @noRd
 .parallel_index_map <- function(n, fn, mc.cores) {
   if (mc.cores <= 1L) {
     return(vapply(seq_len(n), fn, numeric(1)))
@@ -374,6 +437,12 @@ gradient_loss_function_european <- function(sigma_knots,
 #' @param lower,upper Box constraints on sigma knots.
 #' @param maxit L-BFGS-B iteration cap.
 #' @param trace L-BFGS-B verbosity (0 = silent, 1 = terse).
+#' @param u_min_knot,u_max_knot Optional asset-axis bounds for the knot grid.
+#'   Default to `u_min` / `u_max` (knots span the full PDE domain). Set these to
+#'   concentrate knots on the data-supported strike range; see Details for the
+#'   non-identifiability caveat.
+#' @param n_u_knot Optional integer overriding the number of spatial knots.
+#'   Defaults to `floor(nrow(data) / n_maturities)` (floored at 2).
 #' @param mc.cores Parallel workers for the finite-difference gradient. Defaults
 #'   to \code{max(1, parallel::detectCores() - 1)} on Unix-like systems; ignored
 #'   on Windows.
@@ -415,6 +484,7 @@ reconstruct_american_local_volatility <- function(data,
   grid_xy        <- get_grid_xy(u_min, u_max, t_min, t_max, n_u, n_t)
   t_points <- length(tau)
   u_points <- if (!is.null(n_u_knot)) as.integer(n_u_knot) else floor(n_obs / t_points)
+  u_points <- max(2L, u_points)
   knot_points_xy <- list(u_points = u_points, t_points = t_points)
   knots_xy       <- list(
     u = seq(min(u_min_knot, u_max_knot), max(u_min_knot, u_max_knot),
@@ -503,7 +573,7 @@ reconstruct_european_local_volatility <- function(data,
   if (is.null(u_min_knot)) u_min_knot <- u_min
   if (is.null(u_max_knot)) u_max_knot <- u_max
   knot_points_xy <- get_knot_points_xy(n_obs = n_obs, tau = tau)
-  if (!is.null(n_u_knot)) knot_points_xy$u_points <- as.integer(n_u_knot)
+  if (!is.null(n_u_knot)) knot_points_xy$u_points <- max(2L, as.integer(n_u_knot))
   grid_xy        <- get_grid_xy(u_min, u_max, t_min, t_max, n_u, n_t)
   knots_xy       <- list(
     u = seq(min(u_min_knot, u_max_knot), max(u_min_knot, u_max_knot),
