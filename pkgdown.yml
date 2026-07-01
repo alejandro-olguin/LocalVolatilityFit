@@ -1,0 +1,9 @@
+pandoc: 3.8.3
+pkgdown: 2.2.0
+pkgdown_sha: ~
+articles:
+  local-volatility-calibration: local-volatility-calibration.html
+last_built: 2026-07-01T20:20Z
+urls:
+  reference: https://alejandro-olguin.github.io/LocalVolatilityFit/reference
+  article: https://alejandro-olguin.github.io/LocalVolatilityFit/articles
